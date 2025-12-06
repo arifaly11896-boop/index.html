@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Advanced Whiteboard with Undo/Redo</title>
+
+  <style>
+    :root {
+      --toolbar-bg: #2c3e50;
+      --main-bg: #ecf0f1;
+      --canvas-border: #bdc3c7;
+      --button-bg: #3498db;
+      --button-hover-bg: #2980b9;
+      --button-active-bg: #e74c3c;
+      --text-light: #ffffff;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen,
+        Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+      background-color: var(--main-bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      padding: 20px;
+      overflow: hidden;
+    }
+
+    h1 {
+      color: var(--toolbar-bg);
+      margin-bottom: 15px;
+      text-align: center;
+    }
+    
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      background-color: var(--toolbar-bg);
+      padding: 10px 20px;
+      border-radius: 10px;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+      margin-bottom: 15px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .toolbar-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-light);
+    }
+
+    .toolbar-item label {
+      font-size: 0.9em;
+      font-weight: 500;
+    }
+
+    .toolbar-item input[type="color"] {
+      appearance: none;
+      width: 40px;
+      height: 40px;
+      background-color: transparent;
+      border: none;
+      cursor: pointer;
+    }
+
+    .toolbar-item input[type="color"]::-webkit-color-swatch {
+      border-radius: 50%;
+      border: 2px solid var(--text-light);
+    }
+
+    .toolbar-item input[type="color"]::-moz-color-swatch {
+      border-radius: 50%;
+      border: 2px solid var(--text-light);
+    }
+
+    .toolbar-item input[type="range"] {
+      cursor: pointer;
+      width: 100px;
+    }
+
+    #pen-width-value {
+      min-width: 25px;
+      text-align: center;
+      background-color: rgba(255, 255, 255, 0.1);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    .toolbar button {
+      background-color: var(--button-bg);
+      color: var(--text-light);
+      border: none;
+      padding: 10px 15px;
+      border-radius: 5px;
+      font-size: 0.9em;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+    }
+
+    .toolbar button:hover {
+      background-color: var(--button-hover-bg);
+    }
+
+    .toolbar button.active {
+      background-color: var(--button-active-bg);
+    }
+
+    
+    #whiteboard {
+      background-color: #ffffff;
+      border: 2px solid var(--canvas-border);
+      border-radius: 10px;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+      cursor: crosshair;
+      touch-action: none;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>Advanced HTML Whiteboard</h1>
+
+  <div class="toolbar">
+    <div class="toolbar-item">
+      <label for="pen-color">Color:</label>
+      <input type="color" id="pen-color" value="#000000">
+    </div>
+
+    <div class="toolbar-item">
+      <label for="pen-width">Size:</label>
+      <input type="range" id="pen-width" min="1" max="50" value="5">
+      <span id="pen-width-value">5</span>
+    </div>
+
+    <button id="eraser-btn">Eraser</button>
+    <button id="undo-btn">Undo</button>
+    <button id="redo-btn">Redo</button>
+    <button id="clear-btn">Clear All</button>
+  </div>
+
+  <canvas id="whiteboard"></canvas>
+
+  <script>
+    window.addEventListener('load', () => {
+      const canvas = document.getElementById('whiteboard');
+      const toolbar = document.querySelector('.toolbar');
+      const penColorInput = document.getElementById('pen-color');
+      const penWidthInput = document.getElementById('pen-width');
+      const penWidthValue = document.getElementById('pen-width-value');
+      const clearBtn = document.getElementById('clear-btn');
+      const eraserBtn = document.getElementById('eraser-btn');
+      const undoBtn = document.getElementById('undo-btn');
+      const redoBtn = document.getElementById('redo-btn');
+
+      const ctx = canvas.getContext('2d');
+      let isDrawing = false;
+      let isErasing = false;
+      let lastX = 0, lastY = 0;
+      
+      let undoStack = [];
+      let redoStack = [];
+
+      function saveState() {
+        undoStack.push(canvas.toDataURL());
+        redoStack = []; 
+      }
+
+      function restoreState(stackFrom, stackTo) {
+        if (stackFrom.length > 0) {
+          stackTo.push(canvas.toDataURL());
+          const imgData = stackFrom.pop();
+          let img = new Image();
+          img.src = imgData;
+          img.onload = () => {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0);
+          };
+        }
+      }
+
+      function setCanvasSize() {
+        const toolbarHeight = toolbar.offsetHeight;
+        const availableHeight = window.innerHeight - toolbarHeight - 80;
+        const availableWidth = window.innerWidth - 40;
+
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        canvas.width = availableWidth;
+        canvas.height = availableHeight;
+        ctx.putImageData(imageData, 0, 0);
+
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+      }
+
+      setCanvasSize();
+      window.addEventListener('resize', setCanvasSize);
+
+      function getMousePos(evt) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: evt.clientX - rect.left, y: evt.clientY - rect.top };
+      }
+
+      function getTouchPos(evt) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: evt.touches[0].clientX - rect.left, y: evt.touches[0].clientY - rect.top };
+      }
+
+      function startDrawing(e) {
+        isDrawing = true;
+        const pos = e.touches ? getTouchPos(e) : getMousePos(e);
+        [lastX, lastY] = [pos.x, pos.y];
+        saveState(); 
+      }
+
+      function draw(e) {
+        if (!isDrawing) return;
+        e.preventDefault();
+        const pos = e.touches ? getTouchPos(e) : getMousePos(e);
+
+        ctx.beginPath();
+        if (isErasing) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = penWidthInput.value;
+        } else {
+          ctx.strokeStyle = penColorInput.value;
+          ctx.lineWidth = penWidthInput.value;
+        }
+
+        ctx.moveTo(lastX, lastY);
+        ctx.lineTo(pos.x, pos.y);
+        ctx.stroke();
+
+        [lastX, lastY] = [pos.x, pos.y];
+      }
+
+      function stopDrawing() {
+        isDrawing = false;
+      }
+
+      // Events
+      canvas.addEventListener('mousedown', startDrawing);
+      canvas.addEventListener('mousemove', draw);
+      canvas.addEventListener('mouseup', stopDrawing);
+      canvas.addEventListener('mouseout', stopDrawing);
+
+      canvas.addEventListener('touchstart', startDrawing);
+      canvas.addEventListener('touchmove', draw);
+      canvas.addEventListener('touchend', stopDrawing);
+
+      clearBtn.addEventListener('click', () => {
+        saveState();
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      });
+
+      penWidthInput.addEventListener('input', (e) => {
+        penWidthValue.textContent = e.target.value;
+      });
+
+      eraserBtn.addEventListener('click', () => {
+        isErasing = !isErasing;
+        eraserBtn.classList.toggle('active', isErasing);
+      });
+
+      penColorInput.addEventListener('change', () => {
+        isErasing = false;
+        eraserBtn.classList.remove('active');
+      });
+
+      undoBtn.addEventListener('click', () => restoreState(undoStack, redoStack));
+      redoBtn.addEventListener('click', () => restoreState(redoStack, undoStack));
+    });
+  </script>
+</body>
+</html>
